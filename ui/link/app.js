@@ -54,6 +54,7 @@ function playLink() {
     return
   }
 
+  input.blur()
   showStatus('Resolving link…')
   window.parent.postMessage({
     source: 'mediapager-plugin',

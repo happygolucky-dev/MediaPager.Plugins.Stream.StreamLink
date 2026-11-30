@@ -27,7 +27,7 @@ public sealed class StreamLinkPlugin : IStreamProviderPlugin
     public PluginDescriptor Descriptor { get; } = new(
         PluginId,
         "StreamLink",
-        "0.1.5",
+        "0.1.6",
         "HappyGoLucky Dev",
         "Play supported site links and direct HTTPS media URLs.");
 

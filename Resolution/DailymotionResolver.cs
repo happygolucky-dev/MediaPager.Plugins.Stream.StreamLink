@@ -47,30 +47,6 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
             if (root.ValueKind != JsonValueKind.Object)
                 throw new JsonException("Expected a video-info object.");
 
-            if (root.TryGetProperty("error", out var providerError) &&
-                providerError.ValueKind == JsonValueKind.Object)
-            {
-                var errorCode = GetString(providerError, "code");
-                var statusCode = GetString(providerError, "status_code");
-                if (string.Equals(errorCode, "DM002", StringComparison.OrdinalIgnoreCase) || statusCode == "410")
-                    throw new StreamLinkResolveException(
-                        "stream-link.resolve.video-removed",
-                        "Dailymotion reports this video was deleted or is no longer available.",
-                        "Try a currently available public Dailymotion video URL.");
-
-                var diagnostic = string.Join(", ", new[]
-                {
-                    string.IsNullOrWhiteSpace(errorCode) ? null : $"code {errorCode}",
-                    string.IsNullOrWhiteSpace(statusCode) ? null : $"status {statusCode}",
-                }.Where(value => value is not null));
-                throw new StreamLinkResolveException(
-                    "stream-link.resolve.provider-error",
-                    string.IsNullOrEmpty(diagnostic)
-                        ? "Dailymotion returned a playback metadata error."
-                        : $"Dailymotion returned a playback metadata error ({diagnostic}).",
-                    "Confirm the video is publicly playable, then retry.");
-            }
-
             if (root.TryGetProperty("has_drm", out var drm) && drm.ValueKind == JsonValueKind.True)
                 throw new StreamLinkResolveException(
                     "stream-link.resolve.drm-unsupported",

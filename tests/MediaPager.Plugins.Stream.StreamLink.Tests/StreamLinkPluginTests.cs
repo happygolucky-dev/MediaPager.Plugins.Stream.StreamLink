@@ -143,29 +143,6 @@ public sealed class StreamLinkPluginTests
     }
 
     [Fact]
-    public async Task DailymotionAdapterExplainsWhenTheUpstreamSaysTheVideoWasDeleted()
-    {
-        const string json = """
-            {
-              "error": {
-                "title": "Content deleted.",
-                "message": "This video is no longer available because it has been deleted.",
-                "code": "DM002",
-                "status_code": "410"
-              }
-            }
-            """;
-        var adapter = new DailymotionResolver(new StubPublicHttpBroker(json));
-
-        var error = await Assert.ThrowsAsync<StreamLinkResolveException>(() => adapter.ResolveAsync(
-            new Uri("https://www.dailymotion.com/video/xbze5i6"),
-            CancellationToken.None));
-
-        Assert.Equal("stream-link.resolve.video-removed", error.Code);
-        Assert.Contains("deleted", error.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public async Task NoPlayableFormatErrorReportsMetadataShapeWithoutLeakingTheMediaUrl()
     {
         const string json = """

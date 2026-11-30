@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Link</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <section class="card" aria-labelledby="title">
+        <div class="eyebrow">STREAM</div>
+        <h1 id="title">Play a link</h1>
+        <p class="hint">Paste a public Dailymotion page or a direct HTTPS media link.</p>
+        <form id="stream-form" novalidate>
+          <label for="stream-link">Stream link</label>
+          <div class="input-row">
+            <input
+              id="stream-link"
+              name="stream-link"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              placeholder="https://www.dailymotion.com/video/..."
+              maxlength="2048"
+              required
+            >
+            <button id="play-button" type="submit">Play</button>
+          </div>
+        </form>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+  </body>
+</html>

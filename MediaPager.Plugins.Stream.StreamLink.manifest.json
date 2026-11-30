@@ -1,0 +1,11 @@
+{
+  "id": "mediapager.stream.streamlink",
+  "name": "StreamLink",
+  "description": "Play supported Dailymotion links and direct HTTPS media URLs.",
+  "author": "HappyGoLucky Dev",
+  "types": "stream",
+  "sdk": "MediaPager.App.PluginContracts",
+  "sdkVersion": "0.1.0",
+  "worker": true,
+  "hostCapabilities": ["public-http-fetch"]
+}

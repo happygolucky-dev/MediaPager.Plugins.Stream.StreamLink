@@ -1,0 +1,177 @@
+using MediaPager.App.PluginContracts;
+using MediaPager.Plugins.Stream.StreamLink;
+using MediaPager.Plugins.Stream.StreamLink.Resolution;
+using Xunit;
+
+namespace MediaPager.Plugins.Stream.StreamLink.Tests;
+
+public sealed class StreamLinkPluginTests
+{
+    [Fact]
+    public void DeclaresTheCustomLinkSourceAndUsesCommunityIdentity()
+    {
+        var plugin = new StreamLinkPlugin([]);
+
+        Assert.Equal("HappyGoLucky Dev", plugin.Descriptor.Author);
+        Assert.Equal("mediapager.stream.streamlink", plugin.Descriptor.Id);
+        Assert.Empty(plugin.SupportedKinds);
+        var source = Assert.Single(plugin.Sources);
+        Assert.Equal("Link", source.Name);
+        Assert.Equal("stream-link", source.Key);
+        Assert.True(source.CustomUi);
+        Assert.Equal("link/index.html", source.UiUrl);
+    }
+
+    [Fact]
+    public async Task ResolvesViaTheFirstMatchingAdapterAndReturnsItsPlaybackMetadata()
+    {
+        var expected = new ResolvedMedia(
+            new Uri("https://cdn.example/media/master.m3u8"),
+            "application/vnd.apple.mpegurl",
+            new Dictionary<string, string> { ["Referer"] = "https://www.dailymotion.com/" });
+        var adapter = new StubResolver(_ => true, expected);
+        var plugin = new StreamLinkPlugin([adapter]);
+
+        var result = await plugin.ResolveAsync(
+            new StreamResolveRequest(
+                StreamLinkPlugin.SourceKey,
+                "https://www.dailymotion.com/video/x123456",
+                MediaKind.Movie),
+            CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(expected.Uri, result.UpstreamUri);
+        Assert.Equal(expected.ContentType, result.ContentType);
+        Assert.Same(expected.RequestHeaders, result.RequestHeaders);
+        Assert.Equal(1, adapter.Calls);
+    }
+
+    [Theory]
+    [InlineData("https://www.dailymotion.com/video/x123456", true)]
+    [InlineData("https://dailymotion.com/video/x123456", true)]
+    [InlineData("https://dai.ly/x123456", true)]
+    [InlineData("https://notdailymotion.com/video/x123456", false)]
+    [InlineData("https://dailymotion.com.attacker.example/video/x123456", false)]
+    public void DailymotionAdapterMatchesOnlyDailymotionHosts(string input, bool expected)
+    {
+        var adapter = new DailymotionResolver(new NoNetworkBroker());
+
+        Assert.Equal(expected, adapter.CanResolve(new Uri(input)));
+    }
+
+    [Fact]
+    public async Task DailymotionAdapterSelectsTheBestProgressiveQualityFromMetadata()
+    {
+        const string json = """
+            {
+              "qualities": {
+                "360": [{ "type": "video/mp4", "url": "https://cdn.example/360.mp4" }],
+                "720": [{ "type": "video/mp4", "url": "https://cdn.example/720.mp4?signature=temporary" }],
+                "1080": [{ "type": "application/x-mpegURL", "url": "https://cdn.example/master.m3u8" }]
+              }
+            }
+            """;
+        var broker = new StubPublicHttpBroker(json);
+        var adapter = new DailymotionResolver(broker);
+
+        var result = await adapter.ResolveAsync(
+            new Uri("https://www.dailymotion.com/video/x123456"),
+            CancellationToken.None);
+
+        Assert.Equal("https://www.dailymotion.com/player/metadata/video/x123456", broker.RequestedUri?.AbsoluteUri);
+        Assert.Equal("https://cdn.example/720.mp4?signature=temporary", result.Uri.AbsoluteUri);
+        Assert.Equal("video/mp4", result.ContentType);
+        Assert.Null(result.RequestHeaders);
+    }
+
+    [Fact]
+    public async Task DailymotionAdapterFallsBackToAdaptivePlaylistWhenNoProgressiveFormatExists()
+    {
+        const string json = """
+            {
+              "qualities": {
+                "auto": [{ "type": "application/x-mpegURL", "url": "https://cdn.example/master.m3u8" }]
+              }
+            }
+            """;
+        var adapter = new DailymotionResolver(new StubPublicHttpBroker(json));
+
+        var result = await adapter.ResolveAsync(
+            new Uri("https://dai.ly/x123456"),
+            CancellationToken.None);
+
+        Assert.Equal("https://cdn.example/master.m3u8", result.Uri.AbsoluteUri);
+        Assert.Equal("application/vnd.apple.mpegurl", result.ContentType);
+    }
+
+    [Fact]
+    public async Task DailymotionAdapterRejectsDrmProtectedItems()
+    {
+        var adapter = new DailymotionResolver(new StubPublicHttpBroker("""{"has_drm":true}"""));
+
+        var error = await Assert.ThrowsAsync<StreamLinkResolveException>(() => adapter.ResolveAsync(
+            new Uri("https://www.dailymotion.com/video/x123456"),
+            CancellationToken.None));
+
+        Assert.Equal("stream-link.resolve.drm-unsupported", error.Code);
+    }
+
+    [Theory]
+    [InlineData("https://cdn.example/live/master.m3u8", "application/vnd.apple.mpegurl")]
+    [InlineData("https://cdn.example/video/movie.mp4?token=abc", "video/mp4")]
+    [InlineData("https://cdn.example/audio/track.m4a", "audio/mp4")]
+    public async Task DirectMediaAdapterAcceptsKnownHttpsMediaTypes(string input, string contentType)
+    {
+        var adapter = new DirectMediaUrlResolver();
+        var uri = new Uri(input);
+
+        Assert.True(adapter.CanResolve(uri));
+        var result = await adapter.ResolveAsync(uri, CancellationToken.None);
+        Assert.Equal(uri, result.Uri);
+        Assert.Equal(contentType, result.ContentType);
+    }
+
+    [Fact]
+    public void DirectMediaAdapterDoesNotHandleWebPagesOrHttpLinks()
+    {
+        var adapter = new DirectMediaUrlResolver();
+
+        Assert.False(adapter.CanResolve(new Uri("https://example.com/watch/123")));
+        Assert.False(adapter.CanResolve(new Uri("http://cdn.example/movie.mp4")));
+    }
+
+    private sealed class StubResolver(Func<Uri, bool> predicate, ResolvedMedia result) : IStreamLinkResolver
+    {
+        public int Calls { get; private set; }
+
+        public bool CanResolve(Uri input) => predicate(input);
+
+        public Task<ResolvedMedia> ResolveAsync(Uri input, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(result);
+        }
+    }
+
+    private sealed class NoNetworkBroker : IPluginPublicHttpBroker
+    {
+        public Task<PluginPublicHttpResponse> GetAsync(Uri uri, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("The test only checks resolver URL matching.");
+    }
+
+    private sealed class StubPublicHttpBroker(string json, Uri? finalUri = null) : IPluginPublicHttpBroker
+    {
+        private readonly byte[] _content = System.Text.Encoding.UTF8.GetBytes(json);
+
+        public Uri? RequestedUri { get; private set; }
+
+        public Task<PluginPublicHttpResponse> GetAsync(Uri uri, CancellationToken cancellationToken = default)
+        {
+            RequestedUri = uri;
+            return Task.FromResult(new PluginPublicHttpResponse(
+                _content,
+                "application/json",
+                finalUri ?? uri));
+        }
+    }
+}

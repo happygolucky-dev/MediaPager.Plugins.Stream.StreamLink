@@ -46,6 +46,27 @@ public sealed class StreamLinkPluginTests
         Assert.Equal(1, adapter.Calls);
     }
 
+    [Fact]
+    public async Task DecodesAnHttpsUrlThatArrivesPercentEncodedFromTheResolveRoute()
+    {
+        var expected = new ResolvedMedia(new Uri("https://cdn.example/video.mp4"), "video/mp4");
+        var adapter = new StubResolver(
+            uri => uri.Host.Equals("www.dailymotion.com", StringComparison.OrdinalIgnoreCase),
+            expected);
+        var plugin = new StreamLinkPlugin([adapter]);
+
+        var result = await plugin.ResolveAsync(
+            new StreamResolveRequest(
+                StreamLinkPlugin.SourceKey,
+                "https%3A%2F%2Fwww.dailymotion.com%2Fvideo%2Fxbze5i6",
+                MediaKind.Movie),
+            CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("https://cdn.example/video.mp4", result.UpstreamUri.AbsoluteUri);
+        Assert.Equal("https://www.dailymotion.com/video/xbze5i6", adapter.LastInput?.AbsoluteUri);
+    }
+
     [Theory]
     [InlineData("https://www.dailymotion.com/video/x123456", true)]
     [InlineData("https://dailymotion.com/video/x123456", true)]
@@ -143,12 +164,14 @@ public sealed class StreamLinkPluginTests
     private sealed class StubResolver(Func<Uri, bool> predicate, ResolvedMedia result) : IStreamLinkResolver
     {
         public int Calls { get; private set; }
+        public Uri? LastInput { get; private set; }
 
         public bool CanResolve(Uri input) => predicate(input);
 
         public Task<ResolvedMedia> ResolveAsync(Uri input, CancellationToken cancellationToken)
         {
             Calls++;
+            LastInput = input;
             return Task.FromResult(result);
         }
     }

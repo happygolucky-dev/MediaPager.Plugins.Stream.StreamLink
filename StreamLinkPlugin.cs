@@ -60,8 +60,9 @@ public sealed class StreamLinkPlugin : IStreamProviderPlugin
             request.Kind != MediaKind.Movie)
             return null;
 
-        if (request.ExternalId.Length > 2048 ||
-            !Uri.TryCreate(request.ExternalId.Trim(), UriKind.Absolute, out var input) ||
+        var externalId = NormalizeRouteValue(request.ExternalId);
+        if (externalId.Length > 2048 ||
+            !Uri.TryCreate(externalId, UriKind.Absolute, out var input) ||
             !string.Equals(input.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(input.Host) ||
             !string.IsNullOrEmpty(input.UserInfo))
@@ -101,4 +102,12 @@ public sealed class StreamLinkPlugin : IStreamProviderPlugin
         string? remediation = null,
         Exception? innerException = null) =>
         new(new PluginError(code, message, remediation), innerException);
+
+    private static string NormalizeRouteValue(string value)
+    {
+        var trimmed = value.Trim();
+        return trimmed.StartsWith("https%3A%2F%2F", StringComparison.OrdinalIgnoreCase)
+            ? Uri.UnescapeDataString(trimmed)
+            : trimmed;
+    }
 }

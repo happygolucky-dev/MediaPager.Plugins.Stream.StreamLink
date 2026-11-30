@@ -61,6 +61,8 @@ button {
   font: inherit;
   font-weight: 750;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button:hover { background: #94bbfb; }

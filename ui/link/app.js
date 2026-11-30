@@ -3,8 +3,21 @@ const SOURCE_KEY = 'stream-link'
 const input = document.getElementById('stream-link')
 const playButton = document.getElementById('play-button')
 const status = document.getElementById('status')
+let lastPlayActivation = 0
 
-playButton.addEventListener('click', playLink)
+function activatePlay() {
+  const now = Date.now()
+  if (now - lastPlayActivation < 700) return
+  lastPlayActivation = now
+  playLink()
+}
+
+playButton.addEventListener('click', activatePlay)
+playButton.addEventListener('touchend', (event) => {
+  if (event.cancelable) event.preventDefault()
+  activatePlay()
+}, { passive: false })
+
 input.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return
   event.preventDefault()

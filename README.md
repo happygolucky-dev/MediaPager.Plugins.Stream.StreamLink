@@ -22,8 +22,10 @@ plugin constructor. The UI and host play-message contract do not need changes.
 
 The resolver uses MediaPager's bounded `public-http-fetch` host capability for
 Dailymotion metadata. It does not launch a subprocess, invoke yt-dlp, use cookies,
-or download/record media. DRM-protected items are not supported. The host still
-applies its HTTPS/public-destination validation before playback.
+or download/record media. Playback forwards a browser user-agent, Dailymotion
+referer, and origin through the host proxy because Dailymotion requires them for
+its HLS playlist and media requests. DRM-protected items are not supported. The
+host still applies its HTTPS/public-destination validation before playback.
 
 ## Requirements
 

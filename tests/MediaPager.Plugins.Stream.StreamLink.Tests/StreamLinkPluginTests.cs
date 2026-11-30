@@ -105,7 +105,9 @@ public sealed class StreamLinkPluginTests
         Assert.Equal("https://www.dailymotion.com/player/metadata/video/x123456", broker.RequestedUri?.AbsoluteUri);
         Assert.Equal("https://cdn.example/720.mp4?signature=temporary", result.Uri.AbsoluteUri);
         Assert.Equal("video/mp4", result.ContentType);
-        Assert.Null(result.RequestHeaders);
+        Assert.Equal("https://www.dailymotion.com/video/x123456", result.RequestHeaders?["Referer"]);
+        Assert.Equal("https://www.dailymotion.com", result.RequestHeaders?["Origin"]);
+        Assert.StartsWith("Mozilla/5.0", result.RequestHeaders?["User-Agent"]);
     }
 
     [Fact]

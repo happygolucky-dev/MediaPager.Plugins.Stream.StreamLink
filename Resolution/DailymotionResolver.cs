@@ -16,6 +16,8 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
 {
     private const int MaximumMetadataBytes = 2 * 1024 * 1024;
     private const string MetadataEndpoint = "https://www.dailymotion.com/player/metadata/video/";
+    private const string BrowserUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
 
     public bool CanResolve(Uri input) => TryGetVideoId(input, out _);
 
@@ -51,7 +53,7 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
                     "This Dailymotion item is DRM-protected and cannot be played by StreamLink.");
 
             var selected = SelectPlayableQuality(root);
-            return new ResolvedMedia(selected.Uri, selected.ContentType);
+            return new ResolvedMedia(selected.Uri, selected.ContentType, BuildPlaybackHeaders(videoId));
         }
         catch (JsonException exception)
         {
@@ -154,6 +156,14 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
         element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String
             ? property.GetString()
             : null;
+
+    private static IReadOnlyDictionary<string, string> BuildPlaybackHeaders(string videoId) =>
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["User-Agent"] = BrowserUserAgent,
+            ["Referer"] = $"https://www.dailymotion.com/video/{videoId}",
+            ["Origin"] = "https://www.dailymotion.com",
+        };
 
     private static StreamLinkResolveException NoPlayableQuality() => new(
         "stream-link.resolve.no-playable-format",

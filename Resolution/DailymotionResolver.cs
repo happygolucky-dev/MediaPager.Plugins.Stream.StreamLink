@@ -110,12 +110,24 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
     private static QualityCandidate SelectPlayableQuality(JsonElement root)
     {
         if (!root.TryGetProperty("qualities", out var qualities) || qualities.ValueKind != JsonValueKind.Object)
-            throw NoPlayableQuality();
+        {
+            var rootKeys = root.ValueKind == JsonValueKind.Object
+                ? FormatDiagnosticValues(root.EnumerateObject().Select(property => property.Name))
+                : "(not-an-object)";
+            throw NoPlayableQuality($"qualities=missing; rootKeys=[{rootKeys}]");
+        }
 
         var progressive = new List<QualityCandidate>();
         var adaptive = new List<QualityCandidate>();
+        var qualityNames = new List<string>();
+        var observedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var formatCount = 0;
+        var httpsUrlCount = 0;
+        var rejectedUrlCount = 0;
+        var missingUrlCount = 0;
         foreach (var quality in qualities.EnumerateObject())
         {
+            qualityNames.Add(quality.Name);
             var height = int.TryParse(quality.Name, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedHeight)
                 ? parsedHeight
                 : 0;
@@ -124,9 +136,23 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
             foreach (var format in quality.Value.EnumerateArray())
             {
                 if (format.ValueKind != JsonValueKind.Object) continue;
-                var type = GetString(format, "type");
+                formatCount++;
+                var type = GetString(format, "type")?.Split(';', 2)[0].Trim();
+                if (!string.IsNullOrWhiteSpace(type)) observedTypes.Add(type);
                 var rawUrl = GetString(format, "url");
-                if (!TryGetHttpsMediaUri(rawUrl, out var uri)) continue;
+                if (string.IsNullOrWhiteSpace(rawUrl))
+                {
+                    missingUrlCount++;
+                    continue;
+                }
+                if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
+                    !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                    !string.IsNullOrEmpty(uri.UserInfo))
+                {
+                    rejectedUrlCount++;
+                    continue;
+                }
+                httpsUrlCount++;
 
                 if (type?.StartsWith("video/", StringComparison.OrdinalIgnoreCase) == true)
                     progressive.Add(new QualityCandidate(height, uri, type));
@@ -138,24 +164,22 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
 
         return progressive.OrderByDescending(item => item.Height).FirstOrDefault() ??
                adaptive.OrderByDescending(item => item.Height).FirstOrDefault() ??
-               throw NoPlayableQuality();
-    }
-
-    private static bool TryGetHttpsMediaUri(string? value, out Uri uri)
-    {
-        uri = null!;
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var parsed) ||
-            !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
-            !string.IsNullOrEmpty(parsed.UserInfo))
-            return false;
-        uri = parsed;
-        return true;
+               throw NoPlayableQuality(
+                   $"qualities=[{FormatDiagnosticValues(qualityNames)}]; formats={formatCount}; " +
+                   $"types=[{FormatDiagnosticValues(observedTypes)}]; httpsUrls={httpsUrlCount}; " +
+                   $"rejectedUrls={rejectedUrlCount}; missingUrls={missingUrlCount}");
     }
 
     private static string? GetString(JsonElement element, string propertyName) =>
         element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String
             ? property.GetString()
             : null;
+
+    private static string FormatDiagnosticValues(IEnumerable<string> values) =>
+        string.Join(",", values
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .Select(value => new string(value.Where(character => !char.IsControl(character)).Take(64).ToArray())));
 
     private static IReadOnlyDictionary<string, string> BuildPlaybackHeaders(string videoId) =>
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -165,9 +189,9 @@ internal sealed class DailymotionResolver(IPluginPublicHttpBroker publicHttp) : 
             ["Origin"] = "https://www.dailymotion.com",
         };
 
-    private static StreamLinkResolveException NoPlayableQuality() => new(
+    private static StreamLinkResolveException NoPlayableQuality(string diagnostic) => new(
         "stream-link.resolve.no-playable-format",
-        "Dailymotion did not provide a supported HTTPS playback format.",
+        $"Dailymotion did not provide a supported HTTPS playback format ({diagnostic}).",
         "The video may be private, unavailable, DRM-protected, or no longer supported.");
 
     private sealed record QualityCandidate(int Height, Uri Uri, string ContentType);

@@ -142,6 +142,29 @@ public sealed class StreamLinkPluginTests
         Assert.Equal("stream-link.resolve.drm-unsupported", error.Code);
     }
 
+    [Fact]
+    public async Task NoPlayableFormatErrorReportsMetadataShapeWithoutLeakingTheMediaUrl()
+    {
+        const string json = """
+            {
+              "qualities": {
+                "auto": [{ "type": "video/mp4", "url": "http://private-cdn.example/secret.m3u8?token=redacted" }]
+              }
+            }
+            """;
+        var adapter = new DailymotionResolver(new StubPublicHttpBroker(json));
+
+        var error = await Assert.ThrowsAsync<StreamLinkResolveException>(() => adapter.ResolveAsync(
+            new Uri("https://www.dailymotion.com/video/x123456"),
+            CancellationToken.None));
+
+        Assert.Contains("qualities=[auto]", error.Message);
+        Assert.Contains("types=[video/mp4]", error.Message);
+        Assert.Contains("rejectedUrls=1", error.Message);
+        Assert.DoesNotContain("private-cdn.example", error.Message);
+        Assert.DoesNotContain("token=redacted", error.Message);
+    }
+
     [Theory]
     [InlineData("https://cdn.example/live/master.m3u8", "application/vnd.apple.mpegurl")]
     [InlineData("https://cdn.example/video/movie.mp4?token=abc", "video/mp4")]

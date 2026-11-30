@@ -11,6 +11,29 @@ input.addEventListener('keydown', (event) => {
   playLink()
 })
 
+function syncVisualViewport() {
+  const height = window.visualViewport?.height
+  if (Number.isFinite(height) && height > 0)
+    document.documentElement.style.setProperty('--streamlink-viewport-height', `${height}px`)
+}
+
+function keepInputVisible() {
+  requestAnimationFrame(() => input.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+}
+
+input.addEventListener('focus', () => {
+  syncVisualViewport()
+  window.setTimeout(keepInputVisible, 120)
+})
+
+window.addEventListener('resize', syncVisualViewport)
+window.visualViewport?.addEventListener('resize', () => {
+  syncVisualViewport()
+  if (document.activeElement === input) keepInputVisible()
+})
+
+syncVisualViewport()
+
 function playLink() {
   const value = input.value.trim()
   let url

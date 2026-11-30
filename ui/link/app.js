@@ -1,11 +1,17 @@
 const SOURCE_KEY = 'stream-link'
 
-const form = document.getElementById('stream-form')
 const input = document.getElementById('stream-link')
+const playButton = document.getElementById('play-button')
 const status = document.getElementById('status')
 
-form.addEventListener('submit', (event) => {
+playButton.addEventListener('click', playLink)
+input.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return
   event.preventDefault()
+  playLink()
+})
+
+function playLink() {
   const value = input.value.trim()
   let url
 
@@ -31,7 +37,7 @@ form.addEventListener('submit', (event) => {
     externalId: url.href,
     title: displayName(url),
   }, '*')
-})
+}
 
 function displayName(url) {
   if (/\bdailymotion\.com$|\bdai\.ly$/i.test(url.hostname)) {

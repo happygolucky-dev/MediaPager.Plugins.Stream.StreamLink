@@ -27,7 +27,7 @@ public sealed class StreamLinkPlugin : IStreamProviderPlugin
     public PluginDescriptor Descriptor { get; } = new(
         PluginId,
         "StreamLink",
-        "0.1.0",
+        "0.1.1",
         "HappyGoLucky Dev",
         "Play supported site links and direct HTTPS media URLs.");
 
@@ -106,8 +106,13 @@ public sealed class StreamLinkPlugin : IStreamProviderPlugin
     private static string NormalizeRouteValue(string value)
     {
         var trimmed = value.Trim();
-        return trimmed.StartsWith("https%3A%2F%2F", StringComparison.OrdinalIgnoreCase)
-            ? Uri.UnescapeDataString(trimmed)
-            : trimmed;
+        for (var attempt = 0; attempt < 3 && trimmed.StartsWith("https", StringComparison.OrdinalIgnoreCase); attempt++)
+        {
+            if (trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) break;
+            var decoded = Uri.UnescapeDataString(trimmed);
+            if (string.Equals(decoded, trimmed, StringComparison.Ordinal)) break;
+            trimmed = decoded;
+        }
+        return trimmed;
     }
 }

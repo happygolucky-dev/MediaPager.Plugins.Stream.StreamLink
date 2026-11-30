@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>MediaPager.Plugins.Stream.StreamLink</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
     <Description>Community stream-link provider for direct media URLs and supported site links.</Description>
   </PropertyGroup>

@@ -46,8 +46,11 @@ public sealed class StreamLinkPluginTests
         Assert.Equal(1, adapter.Calls);
     }
 
-    [Fact]
-    public async Task DecodesAnHttpsUrlThatArrivesPercentEncodedFromTheResolveRoute()
+    [Theory]
+    [InlineData("https%3A%2F%2Fwww.dailymotion.com%2Fvideo%2Fxbze5i6")]
+    [InlineData("https:%2F%2Fwww.dailymotion.com%2Fvideo%2Fxbze5i6")]
+    [InlineData("https%253A%252F%252Fwww.dailymotion.com%252Fvideo%252Fxbze5i6")]
+    public async Task DecodesAnHttpsUrlThatArrivesPercentEncodedFromTheResolveRoute(string routeValue)
     {
         var expected = new ResolvedMedia(new Uri("https://cdn.example/video.mp4"), "video/mp4");
         var adapter = new StubResolver(
@@ -58,7 +61,7 @@ public sealed class StreamLinkPluginTests
         var result = await plugin.ResolveAsync(
             new StreamResolveRequest(
                 StreamLinkPlugin.SourceKey,
-                "https%3A%2F%2Fwww.dailymotion.com%2Fvideo%2Fxbze5i6",
+                routeValue,
                 MediaKind.Movie),
             CancellationToken.None);
 
